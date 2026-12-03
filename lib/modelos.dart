@@ -61,6 +61,8 @@ int compararCursos(Curso a, Curso b) {
   return a.paralelo.compareTo(b.paralelo);
 }
 
+/// Imagen de un evento: «asset:ruta» si viene dentro de la app (igual en
+/// todos los celulares) o «file:nombre.png» si se eligió en este celular.
 class Evento {
   final String id;
   String nombre;
@@ -69,6 +71,14 @@ class Evento {
   int pasesPorPersona;
   Set<String> cursos;
 
+  /// Color principal y color secundario (ARGB).
+  int color1;
+  int color2;
+  String? imagen;
+
+  static const colorPorDefecto1 = 0xFF0E3E80;
+  static const colorPorDefecto2 = 0xFF109B4E;
+
   Evento({
     required this.id,
     required this.nombre,
@@ -76,7 +86,16 @@ class Evento {
     required this.fecha,
     required this.pasesPorPersona,
     required this.cursos,
+    this.color1 = colorPorDefecto1,
+    this.color2 = colorPorDefecto2,
+    this.imagen,
   });
+
+  /// Antes de hoy.
+  bool get pasado {
+    final hoy = DateTime.now();
+    return fecha.isBefore(DateTime(hoy.year, hoy.month, hoy.day));
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -85,6 +104,9 @@ class Evento {
         'fecha': fecha.toIso8601String(),
         'n': pasesPorPersona,
         'c': cursos.toList()..sort(),
+        'c1': color1,
+        'c2': color2,
+        if (imagen != null) 'img': imagen,
       };
 
   factory Evento.fromJson(Map<String, dynamic> j) => Evento(
@@ -94,6 +116,9 @@ class Evento {
         fecha: DateTime.parse(j['fecha'] as String),
         pasesPorPersona: (j['n'] ?? 2) as int,
         cursos: ((j['c'] ?? const []) as List).map((e) => e as String).toSet(),
+        color1: (j['c1'] ?? colorPorDefecto1) as int,
+        color2: (j['c2'] ?? colorPorDefecto2) as int,
+        imagen: j['img'] as String?,
       );
 }
 

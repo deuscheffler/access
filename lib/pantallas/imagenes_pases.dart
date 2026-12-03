@@ -10,6 +10,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../almacen.dart';
+import '../estilo_evento.dart';
 import '../formato.dart';
 import '../modelos.dart';
 import '../tema.dart';
@@ -24,9 +25,11 @@ const int limiteWhatsApp = 100;
 class GeneradorImagenes {
   final ui.Image _icono;
   final ui.Image _escudo;
+  final ui.Image? _imagenEvento;
   final String _institucion;
 
-  GeneradorImagenes._(this._icono, this._escudo, this._institucion);
+  GeneradorImagenes._(
+      this._icono, this._escudo, this._imagenEvento, this._institucion);
 
   static Future<ui.Image> _cargar(String ruta) async {
     final datos = await rootBundle.load(ruta);
@@ -34,9 +37,20 @@ class GeneradorImagenes {
     return (await codec.getNextFrame()).image;
   }
 
-  static Future<GeneradorImagenes> crear() async => GeneradorImagenes._(
+  static Future<ui.Image?> _decodificar(Uint8List? bytes) async {
+    if (bytes == null) return null;
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      return (await codec.getNextFrame()).image;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<GeneradorImagenes> crear(Evento ev) async => GeneradorImagenes._(
         await _cargar('assets/img/icono.png'),
         await _cargar('assets/img/escuela.png'),
+        await _decodificar(await Almacen.i.bytesImagen(ev)),
         Almacen.i.institucion,
       );
 
@@ -114,13 +128,34 @@ class GeneradorImagenes {
     final inst = _texto(_institucion,
         tam: 30, peso: FontWeight.w600, ancho: _ancho - 2 * m - 104 - 120 - 48);
     c.drawParagraph(inst, Offset(m + 104 + 24, 104 - inst.height / 2));
-    c.drawRect(const Rect.fromLTWH(m, 190, _ancho - 2 * m, 7),
-        Paint()..color = Paleta.tinta);
+    // Franja con los colores del evento (3/4 principal, 1/4 secundario)
+    const anchoFranja = _ancho - 2 * m;
+    c.drawRect(const Rect.fromLTWH(m, 188, anchoFranja * 0.75, 10),
+        Paint()..color = Color(ev.color1));
+    c.drawRect(
+        const Rect.fromLTWH(m + anchoFranja * 0.75, 188, anchoFranja * 0.25, 10),
+        Paint()..color = Color(ev.color2));
+
+    // Imagen del evento a la derecha del título
+    var y = 228.0;
+    final img = _imagenEvento;
+    var anchoTitulo = _ancho - 2 * m;
+    if (img != null) {
+      const caja = 170.0;
+      final r = img.width / img.height;
+      final w = r >= 1 ? caja : caja * r;
+      final h = r >= 1 ? caja / r : caja;
+      _imagen(c, img, Rect.fromLTWH(_ancho - m - w, y, w, h));
+      anchoTitulo -= caja + 24;
+    }
 
     // Evento y fecha
-    var y = 228.0;
     final titulo = _texto(ev.nombre,
-        tam: 62, familia: 'BarlowCondensed', peso: FontWeight.w800);
+        tam: 62,
+        familia: 'BarlowCondensed',
+        peso: FontWeight.w800,
+        color: colorLegible(Color(ev.color1)),
+        ancho: anchoTitulo);
     c.drawParagraph(titulo, Offset(m, y));
     y += titulo.height + 8;
     final fecha = _texto(
@@ -128,6 +163,7 @@ class GeneradorImagenes {
       tam: 32,
       color: Paleta.pizarra,
       lineas: 1,
+      ancho: anchoTitulo,
     );
     c.drawParagraph(fecha, Offset(m, y));
 
@@ -176,14 +212,14 @@ class GeneradorImagenes {
     final marca = _texto('Omega Access', tam: 28, color: Paleta.pizarra,
         peso: FontWeight.w600, lineas: 1);
     c.drawParagraph(marca, Offset(m, pieY + 30 - marca.height / 2));
-    final numero = _texto(d.numero, tam: 36, color: Colors.white,
+    final numero = _texto(d.numero, tam: 36, color: textoSobre(Color(ev.color2)),
         peso: FontWeight.w700, lineas: 1, ancho: 400);
     final anchoPill = numero.longestLine + 56;
     final pill = RRect.fromRectAndRadius(
       Rect.fromLTWH(_ancho - m - anchoPill, pieY, anchoPill, 60),
       const Radius.circular(30),
     );
-    c.drawRRect(pill, Paint()..color = Paleta.paso);
+    c.drawRRect(pill, Paint()..color = Color(ev.color2));
     c.drawParagraph(numero,
         Offset(pill.left + 28, pieY + 30 - numero.height / 2));
 
@@ -219,7 +255,7 @@ Future<List<File>> crearImagenes(
   List<DatosPase> pases, {
   void Function(int hecho, int total)? progreso,
 }) async {
-  final gen = await GeneradorImagenes.crear();
+  final gen = await GeneradorImagenes.crear(ev);
   final base = await getTemporaryDirectory();
   final dir = Directory('${base.path}/pases_${ev.id}');
   if (await dir.exists()) await dir.delete(recursive: true);

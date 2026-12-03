@@ -1,7 +1,7 @@
 name: omega_access
 description: Omega Access Control, versión sin conexión con nómina incluida.
 publish_to: 'none'
-version: 1.2.1+6
+version: 1.3.1+8
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -19,6 +19,7 @@ dependencies:
   pdf: ^3.11.1
   url_launcher: ^6.3.1
   archive: ^3.6.1
+  image_picker: ^1.1.2
 
 flutter:
   uses-material-design: true
@@ -26,6 +27,7 @@ flutter:
     - assets/nomina.json
     - assets/docentes.json
     - assets/img/
+    - assets/img/eventos/
     - assets/fonts/
   fonts:
     - family: Barlow

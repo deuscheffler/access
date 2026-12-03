@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../almacen.dart';
 import '../codigo_qr.dart';
+import '../estilo_evento.dart';
 import '../formato.dart';
 import '../modelos.dart';
 import '../tema.dart';
@@ -85,10 +86,6 @@ class TarjetaPase extends StatelessWidget {
               // Cabecera: Omega Access, institución y escudo
               Container(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                decoration: const BoxDecoration(
-                  border: Border(
-                      bottom: BorderSide(color: Paleta.tinta, width: 3)),
-                ),
                 child: Row(
                   children: [
                     const LogoOmega(tamano: 34),
@@ -110,20 +107,30 @@ class TarjetaPase extends StatelessWidget {
                   ],
                 ),
               ),
+              FranjaColores(evento: evento, alto: 6),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      evento.nombre,
-                      style: const TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 26,
-                        height: 1.05,
-                        color: Paleta.tinta,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            evento.nombre,
+                            style: TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontWeight: FontWeight.w800,
+                              fontSize: 26,
+                              height: 1.05,
+                              color: colorLegible(Color(evento.color1)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ImagenEvento(evento: evento, alto: 58),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(

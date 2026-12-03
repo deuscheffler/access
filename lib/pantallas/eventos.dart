@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../almacen.dart';
+import '../estilo_evento.dart';
 import '../formato.dart';
 import '../modelos.dart';
 import '../tema.dart';
 import 'accesos_extra.dart';
 import 'autorizar.dart';
 import 'compartir_evento.dart';
+import 'editar_evento.dart';
 import 'envio_docentes.dart';
 import 'envio_grupo.dart';
+import 'escaner.dart';
 import 'imagenes_pases.dart';
 import 'informe.dart';
-import 'escaner.dart';
 import 'pases.dart';
 import 'pdf_pases.dart';
 
@@ -84,8 +86,10 @@ class PaginaEventos extends StatelessWidget {
               ),
             );
           }
-          final lista = [...a.eventos]
+          final proximos = a.eventos.where((e) => !e.pasado).toList()
             ..sort((x, y) => x.fecha.compareTo(y.fecha));
+          final anteriores = a.eventos.where((e) => e.pasado).toList()
+            ..sort((x, y) => y.fecha.compareTo(x.fecha));
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
@@ -101,10 +105,43 @@ class PaginaEventos extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final ev in lista) ...[
+              if (proximos.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 8, 4, 16),
+                  child: Text(
+                    'No hay eventos próximos. Crea uno con «Nuevo evento».',
+                    style: TextStyle(color: Paleta.pizarra),
+                  ),
+                ),
+              for (final ev in proximos) ...[
                 _TarjetaEvento(evento: ev),
                 const SizedBox(height: 12),
               ],
+              if (anteriores.isNotEmpty)
+                Theme(
+                  data: Theme.of(context)
+                      .copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                    title: Text(
+                      'Eventos anteriores (${anteriores.length})',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Paleta.pizarra,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Siguen disponibles para consultar e imprimir informes.',
+                      style: TextStyle(fontSize: 13, color: Paleta.pizarra),
+                    ),
+                    children: [
+                      for (final ev in anteriores) ...[
+                        _TarjetaEvento(evento: ev, compacta: true),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           );
         },
@@ -113,8 +150,13 @@ class PaginaEventos extends StatelessWidget {
   }
 
   void _unirse(BuildContext context) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => const PaginaAgregarEvento(),
+    final nav = Navigator.of(context);
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => PaginaAgregarEvento(
+        alAgregar: (ev) => nav.push(MaterialPageRoute<void>(
+          builder: (_) => DetalleEvento(eventoId: ev.id),
+        )),
+      ),
     ));
   }
 
@@ -138,7 +180,8 @@ class PaginaEventos extends StatelessWidget {
 
 class _TarjetaEvento extends StatelessWidget {
   final Evento evento;
-  const _TarjetaEvento({required this.evento});
+  final bool compacta;
+  const _TarjetaEvento({required this.evento, this.compacta = false});
 
   @override
   Widget build(BuildContext context) {
@@ -146,69 +189,80 @@ class _TarjetaEvento extends StatelessWidget {
     final total = a.totalPases(evento);
     final usados = a.usadosEn(evento);
     final avance = total == 0 ? 0.0 : (usados / total).clamp(0.0, 1.0);
+    final c1 = Color(evento.color1);
 
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => DetalleEvento(eventoId: evento.id),
         )),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FranjaColores(evento: evento, alto: compacta ? 5 : 8),
+            Padding(
+              padding: EdgeInsets.all(compacta ? 14 : 18),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      evento.nombre,
-                      style: const TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 25,
-                        height: 1.1,
-                        color: Paleta.tinta,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          evento.nombre,
+                          style: TextStyle(
+                            fontFamily: 'BarlowCondensed',
+                            fontWeight: FontWeight.w700,
+                            fontSize: compacta ? 20 : 25,
+                            height: 1.1,
+                            color: compacta ? Paleta.pizarra : colorLegible(c1),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      ImagenEvento(evento: evento, alto: compacta ? 34 : 52),
+                      const SizedBox(width: 6),
+                      EscudoEscuela(tamano: compacta ? 32 : 44),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    evento.lugar.isEmpty
+                        ? fechaLarga(evento.fecha)
+                        : '${fechaLarga(evento.fecha)}, ${evento.lugar}',
+                    style: const TextStyle(fontSize: 15, color: Paleta.pizarra),
+                  ),
+                  if (!compacta) ...[
+                    const SizedBox(height: 16),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: avance,
+                        minHeight: 6,
+                        backgroundColor: Paleta.niebla,
+                        color: Paleta.paso,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    total == 0
+                        ? 'Aún no hay cursos elegidos'
+                        : 'En este celular ingresaron $usados de $total pases',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Paleta.pizarra,
+                    ),
                   ),
-                  const SizedBox(width: 10),
-                  const EscudoEscuela(tamano: 44),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                evento.lugar.isEmpty
-                    ? fechaLarga(evento.fecha)
-                    : '${fechaLarga(evento.fecha)}, ${evento.lugar}',
-                style: const TextStyle(fontSize: 15, color: Paleta.pizarra),
-              ),
-              const SizedBox(height: 16),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: avance,
-                  minHeight: 6,
-                  backgroundColor: Paleta.niebla,
-                  color: Paleta.paso,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                total == 0
-                    ? 'Aún no hay cursos elegidos'
-                    : 'En este celular ingresaron $usados de $total pases',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Paleta.pizarra,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -317,11 +371,31 @@ class DetalleEvento extends StatelessWidget {
         final total = a.totalPases(ev);
         final usados = a.usadosEn(ev);
         final cursos = a.cursosDeEvento(ev);
+        final c1 = Color(ev.color1);
+        final texto = textoSobre(c1);
+        final textoSuave = texto.withOpacity(0.78);
 
         return Scaffold(
           appBar: AppBar(
+            backgroundColor: c1,
+            foregroundColor: texto,
+            titleTextStyle: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w600,
+              fontSize: 20,
+              color: texto,
+            ),
             title: Text(ev.nombre),
             actions: [
+              IconButton(
+                tooltip: 'Editar, colores e imagen',
+                icon: const Icon(Icons.palette_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => EditarEvento(eventoId: ev.id),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'Informe de accesos',
                 icon: const Icon(Icons.summarize_outlined),
@@ -357,7 +431,7 @@ class DetalleEvento extends StatelessWidget {
             padding: EdgeInsets.zero,
             children: [
               Container(
-                color: Paleta.tinta,
+                color: c1,
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,8 +443,7 @@ class DetalleEvento extends StatelessWidget {
                             ev.lugar.isEmpty
                                 ? fechaLarga(ev.fecha)
                                 : '${fechaLarga(ev.fecha)}, ${ev.lugar}',
-                            style: const TextStyle(
-                                color: Colors.white70, fontSize: 15),
+                            style: TextStyle(color: textoSuave, fontSize: 15),
                           ),
                         ),
                         Container(
@@ -379,7 +452,14 @@ class DetalleEvento extends StatelessWidget {
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const EscudoEscuela(tamano: 46),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ImagenEvento(evento: ev, alto: 50),
+                              const SizedBox(width: 4),
+                              const EscudoEscuela(tamano: 46),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -389,12 +469,12 @@ class DetalleEvento extends StatelessWidget {
                       children: [
                         Text(
                           '$usados',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'BarlowCondensed',
                             fontWeight: FontWeight.w800,
                             fontSize: 56,
                             height: 1.0,
-                            color: Colors.white,
+                            color: texto,
                           ),
                         ),
                         Expanded(
@@ -402,8 +482,8 @@ class DetalleEvento extends StatelessWidget {
                             padding: const EdgeInsets.only(left: 8, bottom: 6),
                             child: Text(
                               'de $total pases ingresaron por este celular',
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 16),
+                              style:
+                                  TextStyle(color: textoSuave, fontSize: 16),
                             ),
                           ),
                         ),
@@ -432,9 +512,9 @@ class DetalleEvento extends StatelessWidget {
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(
-                                  color: Colors.white38, width: 1.5),
+                              foregroundColor: texto,
+                              side: BorderSide(
+                                  color: texto.withOpacity(0.4), width: 1.5),
                             ),
                             onPressed: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
@@ -452,7 +532,7 @@ class DetalleEvento extends StatelessWidget {
                       width: double.infinity,
                       child: TextButton.icon(
                         style: TextButton.styleFrom(
-                          foregroundColor: Colors.white,
+                          foregroundColor: texto,
                           minimumSize: const Size(64, 48),
                         ),
                         onPressed: total == 0
@@ -469,6 +549,10 @@ class DetalleEvento extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              SizedBox(
+                height: 8,
+                child: ColoredBox(color: Color(ev.color2)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),

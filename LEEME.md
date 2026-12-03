@@ -5,22 +5,45 @@ servidor ni internet: la nómina viaja dentro de la app y todos los celulares
 generan y validan exactamente los mismos pases.
 
 Institución: Escuela de Educación Básica «República de Italia», periodo
-2026-2027. 1647 estudiantes en 52 cursos, de Inicial 3 años a 7.º.
+2026-2027. 1649 estudiantes en 52 cursos, de Inicial 3 años a 7.º.
 
 ## Eventos precargados
 
-Vienen listos en todos los celulares, con 2 pases por estudiante:
+Vienen listos en todos los celulares, con 2 pases por estudiante, colores azul
+y rojo, y el escudo de Quito como imagen del evento:
 
 | Fecha | Evento | Cursos | Estudiantes | Pases |
 |---|---|---|---|---|
-| 28 oct | Inauguración de deportes nivel elemental – matutina | Inicial 3 años a 3.º, matutina | 451 | 902 |
-| 28 oct | Inauguración de deportes nivel elemental – vespertina | Inicial 3 años a 3.º, vespertina | 357 | 714 |
-| 29 oct | Inauguración de deportes nivel básico – matutina | 4.º a 7.º, matutina | 458 | 916 |
-| 29 oct | Inauguración de deportes nivel básico – vespertina | 4.º a 7.º, vespertina | 381 | 762 |
+| 4 dic | Fiestas de fundación de Quito – matutina | 27 cursos, toda la matutina | 921 | 1842 |
+| 4 dic | Fiestas de fundación de Quito – vespertina | 25 cursos, toda la vespertina | 728 | 1456 |
 
 Como sus identificadores son fijos, no hace falta pasarlos de un celular a
-otro: basta con instalar la app. Se pueden crear más eventos cuando se
-necesite.
+otro: basta con instalar la app. Los eventos con fecha anterior a hoy pasan a
+«Eventos anteriores», al final de la lista, donde siguen disponibles para
+informes.
+
+## Colores e imagen de cada evento
+
+En el detalle del evento, el ícono de paleta abre «Editar evento»: nombre,
+lugar, fecha, color principal, color secundario e imagen del motivo (desde la
+galería). Los colores y la imagen aparecen en la lista, en el encabezado del
+evento, en los pases, en las imágenes para WhatsApp y en los PDF. Los colores
+de «Adelante», «Alto» y «Verificar» del escáner no cambian.
+
+## Pasar un evento a otros celulares
+
+En «Pasar este evento a otro celular» hay tres formas:
+
+1. **Archivo por WhatsApp** (recomendado): lleva todo, también la imagen. En el
+   otro celular se toca el archivo en WhatsApp y se elige abrirlo con Omega
+   Access.
+2. **Mensaje de texto**: en el otro celular se copia el mensaje y, en Omega
+   Access, «Agregar evento» › «Pegar código copiado». No lleva una imagen
+   elegida desde la galería.
+3. **Código QR**: con los dos celulares juntos.
+
+Si el evento ya existe en el otro celular, se actualiza sin perder los
+ingresos registrados.
 
 ## Funciones principales
 
@@ -106,8 +129,12 @@ carpeta y ejecuta:
 
 ```
 pip install openpyxl
-python tool/convertir_nominas.py carpeta_con_los_excel
+python tool/convertir_nominas.py carpeta_anterior carpeta_nueva
 ```
+
+Los cursos de `carpeta_nueva` reemplazan a los de `carpeta_anterior`; así se
+puede actualizar solo algunos paralelos. Si un estudiante aparece en dos cursos
+(por ejemplo, cambió de jornada), queda en el de la lista más reciente.
 
 Esto regenera `assets/nomina.json`. Luego sube ese archivo al repositorio para
 compilar un APK nuevo e instálalo en todos los celulares. La clave de firma se

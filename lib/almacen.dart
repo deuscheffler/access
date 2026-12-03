@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -43,7 +44,11 @@ class Almacen extends ChangeNotifier {
   /// Último número de WhatsApp usado para cada grupo de cursos.
   final Map<String, String> contactos = {};
 
-  bool _precargaHecha = false;
+  /// Paquetes de eventos precargados que ya se aplicaron en este celular.
+  final Set<int> _precargas = {};
+
+  /// Carpeta donde se guardan las imágenes elegidas para los eventos.
+  String dirImagenes = '';
 
   /// Docente de cada paralelo (assets/docentes.json).
   final Map<String, Docente> _docentes = {};
@@ -98,6 +103,8 @@ class Almacen extends ChangeNotifier {
     }
 
     final dir = await getApplicationDocumentsDirectory();
+    dirImagenes = '${dir.path}/eventos';
+    await Directory(dirImagenes).create(recursive: true);
     _archivo = File('${dir.path}/omega_access_v2.json');
     final archivo = _archivo!;
     if (await archivo.exists()) {
@@ -120,7 +127,8 @@ class Almacen extends ChangeNotifier {
         nombreCelular = (j['celular'] ?? '') as String;
         ((j['contactos'] ?? const <String, dynamic>{}) as Map<String, dynamic>)
             .forEach((k, v) => contactos[k] = v as String);
-        _precargaHecha = (j['precarga1'] ?? false) as bool;
+        if ((j['precarga1'] ?? false) == true) _precargas.add(1);
+        _precargas.addAll(((j['precargas'] ?? const []) as List).cast<int>());
         ((j['enviados'] ?? const <String, dynamic>{}) as Map<String, dynamic>)
             .forEach((k, v) => enviados[k] = DateTime.parse(v as String));
       } catch (_) {
@@ -130,60 +138,54 @@ class Almacen extends ChangeNotifier {
         escaneos.clear();
         extras.clear();
         contactos.clear();
-        _precargaHecha = false;
+        _precargas.clear();
       }
     }
-    if (!_precargaHecha) _precargarEventos();
+    _precargarEventos();
   }
 
-  /// Eventos iniciales de la escuela. Sus identificadores son fijos, así que
+  /// Eventos que vienen con la app. Sus identificadores son fijos, así que
   /// todos los celulares tienen exactamente los mismos eventos y pases sin
-  /// necesidad de pasarlos de un celular a otro.
+  /// necesidad de pasarlos de un celular a otro. Cada paquete se aplica una
+  /// sola vez; si se borra un evento precargado, no vuelve a aparecer.
+  ///
+  /// Paquete 1 (inauguración de deportes, octubre) ya no se carga en
+  /// instalaciones nuevas porque esos eventos pasaron.
   void _precargarEventos() {
-    Set<String> cursosDe(String jornada, bool elemental) => {
-          for (final c in _cursos)
-            if (c.jornada == jornada &&
-                (elemental ? c.grado <= 3 : (c.grado >= 4 && c.grado <= 7)))
-              c.clave
-        };
-    final iniciales = [
+    if (_precargas.contains(2)) return;
+    Set<String> cursosDe(String jornada) =>
+        {for (final c in _cursos) if (c.jornada == jornada) c.clave};
+    const azul = 0xFF1F4E9E;
+    const rojo = 0xFFD0202E;
+    const escudo = 'asset:assets/img/eventos/escudo_quito.png';
+    final paquete = [
       Evento(
-        id: 'elemM26',
-        nombre: 'Inauguración de deportes nivel elemental – matutina',
+        id: 'quitoM26',
+        nombre: 'Fiestas de fundación de Quito – matutina',
         lugar: '',
-        fecha: DateTime(2026, 10, 28),
+        fecha: DateTime(2026, 12, 4),
         pasesPorPersona: 2,
-        cursos: cursosDe('M', true),
+        cursos: cursosDe('M'),
+        color1: azul,
+        color2: rojo,
+        imagen: escudo,
       ),
       Evento(
-        id: 'elemV26',
-        nombre: 'Inauguración de deportes nivel elemental – vespertina',
+        id: 'quitoV26',
+        nombre: 'Fiestas de fundación de Quito – vespertina',
         lugar: '',
-        fecha: DateTime(2026, 10, 28),
+        fecha: DateTime(2026, 12, 4),
         pasesPorPersona: 2,
-        cursos: cursosDe('V', true),
-      ),
-      Evento(
-        id: 'basiM26',
-        nombre: 'Inauguración de deportes nivel básico – matutina',
-        lugar: '',
-        fecha: DateTime(2026, 10, 29),
-        pasesPorPersona: 2,
-        cursos: cursosDe('M', false),
-      ),
-      Evento(
-        id: 'basiV26',
-        nombre: 'Inauguración de deportes nivel básico – vespertina',
-        lugar: '',
-        fecha: DateTime(2026, 10, 29),
-        pasesPorPersona: 2,
-        cursos: cursosDe('V', false),
+        cursos: cursosDe('V'),
+        color1: azul,
+        color2: rojo,
+        imagen: escudo,
       ),
     ];
-    for (final ev in iniciales) {
+    for (final ev in paquete) {
       if (eventoPorId(ev.id) == null) eventos.add(ev);
     }
-    _precargaHecha = true;
+    _precargas.add(2);
     _cambio();
   }
 
@@ -201,7 +203,7 @@ class Almacen extends ChangeNotifier {
       'extras': extras.map((e) => e.toJson()).toList(),
       'celular': nombreCelular,
       'contactos': contactos,
-      'precarga1': _precargaHecha,
+      'precargas': _precargas.toList(),
       'enviados': enviados.map((k, v) => MapEntry(k, v.toIso8601String())),
     });
     _escritura = _escritura.then((_) => archivo.writeAsString(contenido));
@@ -308,10 +310,21 @@ class Almacen extends ChangeNotifier {
   }
 
   /// Agrega o actualiza un evento recibido desde otro celular.
+  /// [imagenPng] llega cuando el evento se compartió como archivo.
   /// Devuelve true si es nuevo en este celular.
-  bool importarEvento(Evento recibido) {
+  Future<bool> importarEvento(Evento recibido, {Uint8List? imagenPng}) async {
     final existente = eventoPorId(recibido.id);
+    String? imagen = recibido.imagen;
+    if (imagenPng != null) {
+      imagen = await _guardarPng(recibido.id, imagenPng);
+    } else if (imagen != null &&
+        imagen.startsWith('file:') &&
+        !File(_rutaArchivo(imagen)).existsSync()) {
+      // La imagen quedó en el otro celular (no viaja por QR ni por texto).
+      imagen = existente?.imagen;
+    }
     if (existente == null) {
+      recibido.imagen = imagen;
       eventos.add(recibido);
       _cambio();
       return true;
@@ -321,9 +334,79 @@ class Almacen extends ChangeNotifier {
       ..lugar = recibido.lugar
       ..fecha = recibido.fecha
       ..pasesPorPersona = recibido.pasesPorPersona
-      ..cursos = recibido.cursos;
+      ..cursos = recibido.cursos
+      ..color1 = recibido.color1
+      ..color2 = recibido.color2
+      ..imagen = imagen;
     _cambio();
     return false;
+  }
+
+  void actualizarEvento(
+    Evento ev, {
+    required String nombre,
+    required String lugar,
+    required DateTime fecha,
+    required int color1,
+    required int color2,
+  }) {
+    ev
+      ..nombre = nombre
+      ..lugar = lugar
+      ..fecha = fecha
+      ..color1 = color1
+      ..color2 = color2;
+    _cambio();
+  }
+
+  // ---------- Imágenes de eventos ----------
+
+  String _rutaArchivo(String imagen) =>
+      '$dirImagenes/${imagen.substring('file:'.length)}';
+
+  Future<String> _guardarPng(String eventoId, Uint8List png) async {
+    // Nombre nuevo en cada cambio para que la app no muestre la anterior.
+    final nombre = '${eventoId}_${DateTime.now().millisecondsSinceEpoch}.png';
+    await File('$dirImagenes/$nombre').writeAsBytes(png);
+    return 'file:$nombre';
+  }
+
+  Future<void> definirImagen(Evento ev, Uint8List png) async {
+    ev.imagen = await _guardarPng(ev.id, png);
+    _cambio();
+  }
+
+  void quitarImagen(Evento ev) {
+    ev.imagen = null;
+    _cambio();
+  }
+
+  /// Archivo local de la imagen (null si es de la app o no hay).
+  File? archivoImagen(Evento ev) {
+    final img = ev.imagen;
+    if (img == null || !img.startsWith('file:')) return null;
+    final f = File(_rutaArchivo(img));
+    return f.existsSync() ? f : null;
+  }
+
+  /// Ruta del recurso si la imagen viene dentro de la app.
+  String? assetImagen(Evento ev) {
+    final img = ev.imagen;
+    if (img == null || !img.startsWith('asset:')) return null;
+    return img.substring('asset:'.length);
+  }
+
+  Future<Uint8List?> bytesImagen(Evento ev) async {
+    final asset = assetImagen(ev);
+    if (asset != null) {
+      try {
+        return (await rootBundle.load(asset)).buffer.asUint8List();
+      } catch (_) {
+        return null;
+      }
+    }
+    final f = archivoImagen(ev);
+    return f == null ? null : f.readAsBytes();
   }
 
   void eliminarEvento(String id) {
@@ -487,6 +570,7 @@ class Almacen extends ChangeNotifier {
     escaneos.clear();
     extras.clear();
     contactos.clear();
+    _precargas.clear();
     _precargarEventos();
   }
 

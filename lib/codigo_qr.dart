@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -150,6 +151,51 @@ Evento? leerEvento(String texto) {
   try {
     final j = jsonDecode(utf8.decode(base64Url.decode(partes[1])));
     return Evento.fromJson(j as Map<String, dynamic>);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Busca un código de evento dentro de un texto, por ejemplo un mensaje de
+/// WhatsApp copiado completo.
+String? extraerCodigoEvento(String texto) =>
+    RegExp(r'OACE1\.[A-Za-z0-9_\-=]+\.[A-Za-z0-9_\-=]+')
+        .firstMatch(texto)
+        ?.group(0);
+
+// ---------------- Archivo de evento ----------------
+// Un JSON firmado que lleva el evento y, si tiene, su imagen. Se envía por
+// WhatsApp como documento y se abre con Omega Access en el otro celular.
+
+String codificarArchivoEvento(Evento e, Uint8List? imagenPng) {
+  final datos = base64Url.encode(utf8.encode(jsonEncode(e.toJson())));
+  final img = imagenPng == null ? '' : base64.encode(imagenPng);
+  return jsonEncode({
+    'omega': 'evento',
+    'v': 1,
+    'nombre': e.nombre,
+    'datos': datos,
+    'imagen': img,
+    'firma': _firmar('$datos.${_firmar(img)}'),
+  });
+}
+
+bool pareceArchivoEvento(String texto) {
+  final t = texto.trimLeft();
+  return t.startsWith('{') && t.contains('"omega"');
+}
+
+/// Devuelve null si el archivo no es válido o es de otra institución.
+(Evento, Uint8List?)? leerArchivoEvento(String texto) {
+  try {
+    final j = jsonDecode(texto) as Map<String, dynamic>;
+    if (j['omega'] != 'evento') return null;
+    final datos = j['datos'] as String;
+    final img = (j['imagen'] ?? '') as String;
+    if (_firmar('$datos.${_firmar(img)}') != j['firma']) return null;
+    final ev = Evento.fromJson(jsonDecode(utf8.decode(base64Url.decode(datos)))
+        as Map<String, dynamic>);
+    return (ev, img.isEmpty ? null : base64.decode(img));
   } catch (_) {
     return null;
   }

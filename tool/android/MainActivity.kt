@@ -2,6 +2,7 @@ package com.omegatelecom.omega_access
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -12,8 +13,24 @@ import java.io.File
 class OmegaFileProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    /** Canal para eventos que llegan desde WhatsApp u otra app. */
+    private var entrada: MethodChannel? = null
+    private var pendiente: String? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        entrada = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "omega/entrada")
+            .also { canal ->
+                canal.setMethodCallHandler { call, result ->
+                    if (call.method == "pendiente") {
+                        result.success(pendiente)
+                        pendiente = null
+                    } else {
+                        result.notImplemented()
+                    }
+                }
+            }
+        pendiente = leerIntent(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "omega/whatsapp")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -65,4 +82,40 @@ class MainActivity : FlutterActivity() {
                 }
             }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val texto = leerIntent(intent) ?: return
+        val canal = entrada
+        if (canal != null) canal.invokeMethod("nuevo", texto) else pendiente = texto
+    }
+
+    /** Texto de un archivo abierto o compartido con la app, o de un mensaje. */
+    private fun leerIntent(intent: Intent?): String? {
+        if (intent == null) return null
+        return try {
+            when (intent.action) {
+                Intent.ACTION_VIEW -> intent.data?.let { leerUri(it) }
+                Intent.ACTION_SEND -> {
+                    val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                    }
+                    if (uri != null) leerUri(uri) else intent.getStringExtra(Intent.EXTRA_TEXT)
+                }
+                else -> null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun leerUri(uri: Uri): String? =
+        contentResolver.openInputStream(uri)?.use { flujo ->
+            val bytes = flujo.readBytes()
+            if (bytes.size > 8_000_000) null else String(bytes, Charsets.UTF_8)
+        }
 }

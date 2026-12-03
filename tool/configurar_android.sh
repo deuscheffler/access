@@ -42,10 +42,21 @@ mkdir -p "$DESTINO"
 cp tool/android/MainActivity.kt "$DESTINO/MainActivity.kt"
 
 # Dependencia de androidx.core para FileProvider
-if [ -f android/app/build.gradle ]; then
+if grep -qs "androidx.core:core" android/app/build.gradle android/app/build.gradle.kts; then
+  : # ya agregada
+elif [ -f android/app/build.gradle ]; then
   printf '\ndependencies {\n    implementation "androidx.core:core:1.13.1"\n}\n' >> android/app/build.gradle
 elif [ -f android/app/build.gradle.kts ]; then
   printf '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n' >> android/app/build.gradle.kts
+fi
+
+# Recibir eventos compartidos (archivo o mensaje de WhatsApp)
+if ! grep -q "omega-entrada" "$MANIFEST"; then
+  awk -v f=tool/android/filtros.xml '
+    BEGIN { while ((getline l < f) > 0) b = b l "\n" }
+    /<\/activity>/ && !hecho { printf "%s", b; hecho = 1 }
+    { print }
+  ' "$MANIFEST" > "$MANIFEST.tmp" && mv "$MANIFEST.tmp" "$MANIFEST"
 fi
 
 # Ícono de Omega Access Control

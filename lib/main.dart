@@ -4,7 +4,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'almacen.dart';
 import 'empresa.dart';
+import 'entrada.dart';
 import 'pantallas/acerca.dart';
+import 'pantallas/compartir_evento.dart';
 import 'pantallas/estudiantes.dart';
 import 'pantallas/eventos.dart';
 import 'pantallas/registro.dart';
@@ -122,6 +124,25 @@ class Inicio extends StatefulWidget {
 
 class _InicioState extends State<Inicio> {
   int _indice = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Eventos que llegan como archivo o mensaje desde WhatsApp.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      EntradaExterna.escuchar(_recibir);
+    });
+  }
+
+  Future<void> _recibir(String texto) async {
+    if (!mounted) return;
+    final ev = await procesarEntrada(context, texto);
+    if (ev == null || !mounted) return;
+    setState(() => _indice = 0);
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DetalleEvento(eventoId: ev.id),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {

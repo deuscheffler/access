@@ -149,7 +149,7 @@ Future<void> compartirCsv(Evento ev) async {
 
 Future<void> compartirInformePdf(Evento ev) async {
   final a = Almacen.i;
-  final r = await RecursosPdf.cargar();
+  final r = await RecursosPdf.cargar(ev);
   final lecturas = a.escaneos.where((e) => e.eventoId == ev.id).toList()
     ..sort((x, y) => x.fecha.compareTo(y.fecha));
   final ingresos =

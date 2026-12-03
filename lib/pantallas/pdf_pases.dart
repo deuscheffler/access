@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -8,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../almacen.dart';
 import '../codigo_qr.dart';
+import '../estilo_evento.dart';
 import '../formato.dart';
 import '../modelos.dart';
 
@@ -25,11 +27,14 @@ class RecursosPdf {
   final pw.MemoryImage icono;
   final pw.MemoryImage escuela;
   final pw.MemoryImage omegaAccess;
+  final pw.MemoryImage? imagenEvento;
 
   RecursosPdf._(this.normal, this.seminegrita, this.condensada, this.icono,
-      this.escuela, this.omegaAccess);
+      this.escuela, this.omegaAccess, this.imagenEvento);
 
-  static Future<RecursosPdf> cargar() async {
+  /// Con [ev], carga también la imagen propia del evento.
+  static Future<RecursosPdf> cargar([Evento? ev]) async {
+    final bytesEvento = ev == null ? null : await Almacen.i.bytesImagen(ev);
     Future<pw.MemoryImage> img(String ruta) async =>
         pw.MemoryImage((await rootBundle.load(ruta)).buffer.asUint8List());
     return RecursosPdf._(
@@ -40,9 +45,12 @@ class RecursosPdf {
       await img('assets/img/icono.png'),
       await img('assets/img/escuela.png'),
       await img('assets/img/omega_access.png'),
+      bytesEvento == null ? null : pw.MemoryImage(bytesEvento),
     );
   }
 }
+
+PdfColor _pdf(Color c) => PdfColor.fromInt(c.value);
 
 /// Datos de una tarjeta del PDF, sea de estudiante o acceso adicional.
 class _DatosTarjeta {
@@ -68,7 +76,7 @@ String _nombreArchivo(String base) {
 Future<File> crearPdfDeCursos(Evento ev, List<Curso> cursos,
     {String? titulo}) async {
   final a = Almacen.i;
-  final r = await RecursosPdf.cargar();
+  final r = await RecursosPdf.cargar(ev);
   final doc = pw.Document(
     title: 'Pases - ${ev.nombre}',
     author: 'Omega Access Control',
@@ -89,7 +97,7 @@ Future<File> crearPdfDeCursos(Evento ev, List<Curso> cursos,
 
 Future<File> crearPdfDeExtra(Evento ev, AccesoExtra x) async {
   final a = Almacen.i;
-  final r = await RecursosPdf.cargar();
+  final r = await RecursosPdf.cargar(ev);
   final doc = pw.Document(title: 'Pases - ${ev.nombre}');
   final tarjetas = [
     for (final p in a.pasesExtraDe(x))
@@ -225,12 +233,37 @@ pw.Widget _tarjeta(
                   pw.Image(r.escuela, width: 22, height: 22),
                 ],
               ),
-              pw.SizedBox(height: 5),
-              pw.Text(
-                ev.nombre,
-                maxLines: 2,
-                style: pw.TextStyle(
-                    font: r.condensada, fontSize: 13.5, color: pdfTinta),
+              pw.SizedBox(height: 4),
+              pw.Row(
+                children: [
+                  pw.Expanded(
+                    flex: 3,
+                    child: pw.Container(height: 3, color: _pdf(Color(ev.color1))),
+                  ),
+                  pw.Expanded(
+                    child: pw.Container(height: 3, color: _pdf(Color(ev.color2))),
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 4),
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    child: pw.Text(
+                      ev.nombre,
+                      maxLines: 2,
+                      style: pw.TextStyle(
+                          font: r.condensada,
+                          fontSize: 13.5,
+                          color: _pdf(colorLegible(Color(ev.color1)))),
+                    ),
+                  ),
+                  if (r.imagenEvento != null) ...[
+                    pw.SizedBox(width: 4),
+                    pw.Image(r.imagenEvento!, width: 28, height: 28),
+                  ],
+                ],
               ),
               pw.Text(
                 ev.lugar.isEmpty
@@ -282,7 +315,7 @@ pw.Widget _tarjeta(
                     padding: const pw.EdgeInsets.symmetric(
                         horizontal: 5, vertical: 1.5),
                     decoration: pw.BoxDecoration(
-                      color: pdfVerde,
+                      color: _pdf(Color(ev.color2)),
                       borderRadius: pw.BorderRadius.circular(6),
                     ),
                     child: pw.Text(
@@ -290,7 +323,7 @@ pw.Widget _tarjeta(
                       style: pw.TextStyle(
                           font: r.seminegrita,
                           fontSize: 7.5,
-                          color: PdfColors.white),
+                          color: _pdf(textoSobre(Color(ev.color2)))),
                     ),
                   ),
                 ],

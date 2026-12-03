@@ -11,7 +11,7 @@ class Empresa {
   static const correo = '';
 
   static const producto = 'Omega Access Control';
-  static const version = '1.2.1';
+  static const version = '1.3.1';
 }
 
 /// Institución que usa esta compilación de la app.
